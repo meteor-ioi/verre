@@ -46,6 +46,8 @@ export const de: Record<MessageKey, string> = {
   "sidebar.showArchived": "Archivierte zeigen",
   "sidebar.clearFilters": "Filter löschen",
   "sidebar.projects": "Projekte",
+  "sidebar.sessions": "Chats",
+  "sidebar.tabView": "Seitenleisten-Ansicht",
   "sidebar.noProjects": "Noch keine Projekte. Starte einen Thread.",
   "sidebar.noThreads": "Keine Threads",
   "sidebar.noMatches": "Keine passenden Threads",

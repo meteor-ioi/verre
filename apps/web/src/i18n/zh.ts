@@ -46,6 +46,8 @@ export const zh: Record<MessageKey, string> = {
   "sidebar.showArchived": "显示已归档",
   "sidebar.clearFilters": "清除筛选",
   "sidebar.projects": "项目",
+  "sidebar.sessions": "会话",
+  "sidebar.tabView": "侧栏视图",
   "sidebar.noProjects": "还没有项目。新建一个会话即可添加。",
   "sidebar.noThreads": "没有会话",
   "sidebar.noMatches": "没有符合筛选条件的会话",

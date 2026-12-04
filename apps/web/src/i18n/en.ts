@@ -44,6 +44,8 @@ export const en = {
   "sidebar.showArchived": "Show archived",
   "sidebar.clearFilters": "Clear filters",
   "sidebar.projects": "Projects",
+  "sidebar.sessions": "Chats",
+  "sidebar.tabView": "Sidebar view",
   "sidebar.noProjects": "No projects yet. Start a thread to add one.",
   "sidebar.noThreads": "No threads",
   "sidebar.noMatches": "No threads match the filters",

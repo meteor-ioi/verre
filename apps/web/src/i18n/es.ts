@@ -46,6 +46,8 @@ export const es: Record<MessageKey, string> = {
   "sidebar.showArchived": "Mostrar archivados",
   "sidebar.clearFilters": "Limpiar filtros",
   "sidebar.projects": "Proyectos",
+  "sidebar.sessions": "Chats",
+  "sidebar.tabView": "Vista de barra lateral",
   "sidebar.noProjects": "Aún no hay proyectos. Inicia un hilo para añadir uno.",
   "sidebar.noThreads": "Sin hilos",
   "sidebar.noMatches": "Ningún hilo coincide con los filtros",

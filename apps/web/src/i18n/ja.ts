@@ -46,6 +46,8 @@ export const ja: Record<MessageKey, string> = {
   "sidebar.showArchived": "アーカイブを表示",
   "sidebar.clearFilters": "フィルターをクリア",
   "sidebar.projects": "プロジェクト",
+  "sidebar.sessions": "チャット",
+  "sidebar.tabView": "サイドバー表示",
   "sidebar.noProjects": "プロジェクトはまだありません。スレッドを開始すると追加されます。",
   "sidebar.noThreads": "スレッドがありません",
   "sidebar.noMatches": "フィルターに一致するスレッドがありません",

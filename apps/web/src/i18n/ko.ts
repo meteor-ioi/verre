@@ -46,6 +46,8 @@ export const ko: Record<MessageKey, string> = {
   "sidebar.showArchived": "보관함 표시",
   "sidebar.clearFilters": "필터 지우기",
   "sidebar.projects": "프로젝트",
+  "sidebar.sessions": "대화",
+  "sidebar.tabView": "사이드바 보기",
   "sidebar.noProjects": "아직 프로젝트가 없습니다. 스레드를 시작하면 추가됩니다.",
   "sidebar.noThreads": "스레드 없음",
   "sidebar.noMatches": "필터와 일치하는 스레드가 없습니다",

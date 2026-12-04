@@ -46,6 +46,8 @@ export const zhHant: Record<MessageKey, string> = {
   "sidebar.showArchived": "顯示已封存",
   "sidebar.clearFilters": "清除篩選",
   "sidebar.projects": "專案",
+  "sidebar.sessions": "會話",
+  "sidebar.tabView": "側邊欄檢視",
   "sidebar.noProjects": "尚無專案。建立一個對話即可新增。",
   "sidebar.noThreads": "沒有對話",
   "sidebar.noMatches": "沒有符合篩選條件的對話",

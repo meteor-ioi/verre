@@ -38,6 +38,7 @@ import { ariaShortcut, formatShortcut, useBinding } from "~/lib/keyboard";
 import { cn, copyText } from "~/lib/utils";
 import { RpcFailure } from "~/api/protocol";
 import { type SidebarScope, setSidebarGroupOpen, setSidebarScope, THREAD_SOURCES, usePrefs } from "~/state/prefs";
+import { appendSessionTabRows, SidebarTabBar } from "./SidebarTabs";
 import { actions, compareActive, hasUnseenFailure, hiddenProjectKeys, isActiveRootThread, isCatalogStub, needsThreadAttention, useCanManageHost, useIsLocalDesktop, useStore } from "~/state/store";
 import { errorMessage, toast } from "~/state/toast";
 import { AgentIcon } from "../AgentIcon";
@@ -71,7 +72,6 @@ import { useHeaderChromeClass, useSidebarBrand, useWindowDragProps } from "../Wi
 import { VerreMark } from "../VerreMark";
 
 const PAGE = 5;
-const QUICK_KEY = "\u0000quick";
 
 const rowBase =
   "group/sidebar-row relative flex w-full cursor-pointer select-none items-center gap-2.5 overflow-hidden rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -103,9 +103,9 @@ function StatusLabel({ thread, iconOnly }: { thread: ThreadSummary; iconOnly?: b
 
 const ROW_HEIGHT = { project: 40, thread: 37, more: 29, empty: 29, loadall: 37, section: 40, heading: 32, subgroup: 30 } as const;
 
-type Heading = "active" | "pinned" | "quick" | "projects";
+type Heading = "active" | "pinned" | "quick" | "projects" | "sessions";
 
-type SidebarRow =
+export type SidebarRow =
   | { kind: "project"; key: string; project: Pick<Project, "path" | "name" | "exists" | "pinned" | "hidden">; suffix?: string; count: number; archivable: number; collapsed: boolean; attention: string | null }
   | { kind: "thread"; key: string; thread: ThreadSummary; inProject: boolean; context?: string; childrenOpen?: boolean; parentId?: string }
   | { kind: "more"; key: string; path: string; hidden: number; remote: number; expanded: boolean; flat?: boolean }
@@ -664,11 +664,13 @@ function HeadingRow({ row }: { row: Extract<SidebarRow, { kind: "heading" }> }) 
         ? t("thread.pinned")
         : row.heading === "quick"
           ? t("sidebar.quickChats")
-          : t("sidebar.projects");
+          : row.heading === "sessions"
+            ? t("sidebar.sessions")
+            : t("sidebar.projects");
   return (
     <div className="flex h-full items-end gap-2 px-(--sidebar-row-content-inset) pb-1 text-xs font-medium text-sidebar-muted-foreground">
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {row.heading !== "projects" && row.heading !== "quick" && row.count > 0 ? <span className="tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
+      {row.heading !== "projects" && row.heading !== "quick" && row.heading !== "sessions" && row.count > 0 ? <span className="tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
       {row.heading === "quick" ? (
         <span className="-me-1.5 -mb-0.5 flex items-center gap-1">
           {row.count > 0 ? <span className="tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
@@ -688,6 +690,12 @@ function HeadingRow({ row }: { row: Extract<SidebarRow, { kind: "heading" }> }) 
         <span className="-me-1.5 -mb-0.5 flex items-center gap-0.5">
           <FilterMenu />
           <AddProjectButton />
+        </span>
+      ) : null}
+      {row.heading === "sessions" ? (
+        <span className="-me-1.5 -mb-0.5 flex items-center gap-1">
+          {row.count > 0 ? <span className="tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
+          <FilterMenu />
         </span>
       ) : null}
     </div>
@@ -1059,7 +1067,7 @@ export function SidebarContent() {
 
   const filtering = filters.agentIds.length > 0 || filters.sources.length > 0;
   const scoped = scope === "verre";
-  const sidebarOrder = usePrefs((s) => s.sidebarOrder);
+  const sidebarTab = usePrefs((s) => s.sidebarTab);
 
   useEffect(() => {
     const candidates = projects
@@ -1239,12 +1247,33 @@ export function SidebarContent() {
     return map;
   }, [threads, childrenOpen]);
 
+  const allTabThreads = useMemo(
+    () => [
+      ...groups.quick,
+      ...groups.workspaces.flatMap((entry) => entry.list),
+      ...groups.older.flatMap((entry) => entry.list),
+      ...groups.missing.flatMap((entry) => entry.list),
+      ...groups.other,
+    ],
+    [groups],
+  );
+  const tabCounts = useMemo(() => {
+    const sessionIds = new Set<string>();
+    for (const thread of groups.attention) sessionIds.add(thread.id);
+    for (const thread of groups.pinnedThreads) sessionIds.add(thread.id);
+    for (const thread of allTabThreads) sessionIds.add(thread.id);
+    return {
+      projects: groups.workspaces.length + groups.older.length,
+      sessions: sessionIds.size,
+    };
+  }, [groups.workspaces.length, groups.older.length, groups.attention, groups.pinnedThreads, allTabThreads]);
+
   const rows = useMemo(() => {
     const out: SidebarRow[] = [];
     const explicit = (path: string): boolean | undefined => projectExpanded[path] ?? projectExpanded[normalize(path)];
     const activeThread = activeId ? (threads[activeId] ?? openSummary) : undefined;
 
-    const pushThread = (thread: ThreadSummary, section: "active" | "pinned" | "quick" | "project" | "archived", context?: string) => {
+    const pushThread = (thread: ThreadSummary, section: "active" | "pinned" | "quick" | "project" | "archived" | "sessions", context?: string) => {
       const inProject = section === "project";
       const open = thread.childCount > 0 && !!childrenOpen[thread.id];
       out.push({ kind: "thread", key: `${section}:${thread.id}`, thread, inProject, context, childrenOpen: open });
@@ -1269,18 +1298,6 @@ export function SidebarContent() {
         pushThread(thread, "pinned", isQuickChatFolder(thread.cwd, projects, app) ? t("sidebar.quickChats") : basename(thread.cwd) || undefined);
       }
     }
-
-    const quickSection = () => {
-      const quick = groups.quick;
-      if (quick.length === 0) return;
-      out.push({ kind: "heading", key: "h:quick", heading: "quick", count: quick.length });
-      const expanded = !!expandedMore[QUICK_KEY];
-      const activeIndex = quick.findIndex((thread) => thread.id === activeId);
-      const limit = expanded ? quick.length : Math.max(PAGE, activeIndex + 1);
-      for (const thread of quick.slice(0, limit)) pushThread(thread, "quick");
-      const hidden = quick.length - Math.min(limit, quick.length);
-      if (hidden > 0 || expanded) out.push({ kind: "more", key: "m:quick", path: QUICK_KEY, hidden, remote: 0, expanded, flat: true });
-    };
 
     const remoteFor = (entry: ProjectEntry) => {
       if (filtering || scoped || entry.key === "" || projectCursors[entry.project.path] === null) return 0;
@@ -1390,12 +1407,23 @@ export function SidebarContent() {
       }
     };
 
-    if (sidebarOrder === "quickChats") {
-      quickSection();
-      projectsSection();
+    if (sidebarTab === "sessions") {
+      appendSessionTabRows({
+        out,
+        threads: allTabThreads,
+        attention: groups.attention,
+        pinnedThreads: groups.pinnedThreads,
+        activeId,
+        expandedMore,
+        projects,
+        app,
+        t,
+        isQuickChatFolder,
+        basename,
+        pushThread,
+      });
     } else {
       projectsSection();
-      quickSection();
     }
     if (groups.archivedShelf.length > 0) {
       const open = groupsOpen.archived ?? groups.archivedShelf.some((thread) => thread.id === activeId);
@@ -1432,7 +1460,8 @@ export function SidebarContent() {
     projects,
     projectCursors,
     threadsCursor,
-    sidebarOrder,
+    allTabThreads,
+    sidebarTab,
   ]);
 
   return (
@@ -1487,6 +1516,7 @@ export function SidebarContent() {
               </Button>
             </Tip>
           </div>
+          <SidebarTabBar t={t} projectCount={tabCounts.projects} sessionCount={tabCounts.sessions} />
           {scope === "verre" ? (
             <div className="mt-1 flex items-center px-1">
               <button

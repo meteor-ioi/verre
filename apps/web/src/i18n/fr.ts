@@ -46,6 +46,8 @@ export const fr: Record<MessageKey, string> = {
   "sidebar.showArchived": "Afficher les archivés",
   "sidebar.clearFilters": "Effacer les filtres",
   "sidebar.projects": "Projets",
+  "sidebar.sessions": "Discussions",
+  "sidebar.tabView": "Vue de la barre latérale",
   "sidebar.noProjects": "Aucun projet. Démarrez un fil pour en ajouter un.",
   "sidebar.noThreads": "Aucun fil",
   "sidebar.noMatches": "Aucun fil ne correspond aux filtres",

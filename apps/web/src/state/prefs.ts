@@ -65,6 +65,8 @@ export function htmlLangTag(lang: Locale): string {
 }
 export type SidebarScope = "all" | "verre";
 export type SidebarOrder = "projects" | "quickChats";
+export const SIDEBAR_TABS = ["projects", "sessions"] as const;
+export type SidebarTab = (typeof SIDEBAR_TABS)[number];
 export type FontStyle = "sans" | "serif" | "mono";
 export type FontScale = "compact" | "default" | "large" | "xlarge";
 export type ChatWidth = "standard" | "wide" | "full";
@@ -118,6 +120,8 @@ export interface PrefsData {
   sidebarScope?: SidebarScope;
   /** Which of Projects and Quick chats comes first in the sidebar. */
   sidebarOrder?: SidebarOrder;
+  /** Active sidebar view tab (`projects` or `sessions`). */
+  sidebarTab?: SidebarTab;
   /** Explicit open (true) or closed (false) state of sidebar groups (older, missing, automated runs). */
   sidebarGroupsOpen?: Record<string, boolean>;
   sidebarWidth?: number;
@@ -350,6 +354,7 @@ interface UiPrefs {
   sidebarCollapsed: boolean;
   sidebarScope: SidebarScope;
   sidebarOrder: SidebarOrder;
+  sidebarTab: SidebarTab;
   sidebarGroupsOpen: Record<string, boolean>;
   sidebarWidth: number;
   drawerWidth: number;
@@ -392,6 +397,7 @@ function derived(prefs: PrefsData): UiPrefs {
     sidebarCollapsed: prefs.sidebarCollapsed ?? false,
     sidebarScope: prefs.sidebarScope === "verre" ? "verre" : "all",
     sidebarOrder: prefs.sidebarOrder === "quickChats" ? "quickChats" : "projects",
+    sidebarTab: pick(prefs.sidebarTab, SIDEBAR_TABS, "projects", null),
     sidebarGroupsOpen: prefs.sidebarGroupsOpen && typeof prefs.sidebarGroupsOpen === "object" ? prefs.sidebarGroupsOpen : {},
     sidebarWidth: clampSidebarWidth(typeof prefs.sidebarWidth === "number" ? prefs.sidebarWidth : SIDEBAR_DEFAULT),
     drawerWidth: clampDrawerWidth(typeof prefs.drawerWidth === "number" ? prefs.drawerWidth : 480),
@@ -684,6 +690,11 @@ export function setSidebarScope(sidebarScope: SidebarScope) {
 export function setSidebarOrder(sidebarOrder: SidebarOrder) {
   savePrefs({ sidebarOrder });
   usePrefs.setState({ sidebarOrder });
+}
+
+export function setSidebarTab(sidebarTab: SidebarTab) {
+  savePrefs({ sidebarTab });
+  usePrefs.setState({ sidebarTab });
 }
 
 export function setSidebarGroupOpen(key: string, open: boolean) {
