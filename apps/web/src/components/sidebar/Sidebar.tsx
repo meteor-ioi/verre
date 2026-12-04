@@ -46,7 +46,6 @@ import { UsageOverviewButton } from "../chat/RateLimits";
 import { DeleteThreadDialog } from "../DeleteThreadDialog";
 import { FolderBrowser } from "../FolderBrowser";
 import { useNow } from "../hooks";
-import { ProjectMonogram } from "../ProjectMonogram";
 import { RenameDialog } from "../RenameDialog";
 import { ThreadDeleteMenuItem, ThreadResumeMenuItem, toggleThreadArchive } from "../ThreadMenuActions";
 import { Button } from "../ui/button";
@@ -519,10 +518,8 @@ const ProjectHeader = memo(function ProjectHeader({ row }: { row: Extract<Sideba
           title={project.path || undefined}
           className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-sidebar-row-hover"
         >
-          {project.exists && real ? (
-            <ProjectMonogram name={project.name} className={cn("size-4 shrink-0", project.hidden && "opacity-55")} />
-          ) : project.exists ? (
-            <FolderIcon className="size-4 shrink-0 text-sidebar-muted-foreground" />
+          {project.exists ? (
+            <FolderIcon className={cn("size-4 shrink-0 text-sidebar-muted-foreground", project.hidden && "opacity-55")} />
           ) : (
             <FolderXIcon className="size-4 shrink-0 text-sidebar-muted-foreground/70" />
           )}
@@ -693,9 +690,19 @@ function HeadingRow({ row }: { row: Extract<SidebarRow, { kind: "heading" }> }) 
         </span>
       ) : null}
       {row.heading === "sessions" ? (
-        <span className="-me-1.5 -mb-0.5 flex items-center gap-1">
-          {row.count > 0 ? <span className="tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
+        <span className="-me-1.5 -mb-0.5 flex items-center gap-0.5">
+          {row.count > 0 ? <span className="me-0.5 tabular-nums text-sidebar-muted-foreground/70">{row.count}</span> : null}
           <FilterMenu />
+          <Tip label={t("sidebar.newThreadIn", { name: t("sidebar.quickChats") })}>
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={t("sidebar.newThreadIn", { name: t("sidebar.quickChats") })}
+              onClick={() => actions.navigate({ view: "new", projectPath: null, agentId: null })}
+            >
+              <SquarePenIcon />
+            </Button>
+          </Tip>
         </span>
       ) : null}
     </div>
@@ -1247,26 +1254,13 @@ export function SidebarContent() {
     return map;
   }, [threads, childrenOpen]);
 
-  const allTabThreads = useMemo(
-    () => [
-      ...groups.quick,
-      ...groups.workspaces.flatMap((entry) => entry.list),
-      ...groups.older.flatMap((entry) => entry.list),
-      ...groups.missing.flatMap((entry) => entry.list),
-      ...groups.other,
-    ],
-    [groups],
-  );
-  const tabCounts = useMemo(() => {
-    const sessionIds = new Set<string>();
-    for (const thread of groups.attention) sessionIds.add(thread.id);
-    for (const thread of groups.pinnedThreads) sessionIds.add(thread.id);
-    for (const thread of allTabThreads) sessionIds.add(thread.id);
-    return {
+  const tabCounts = useMemo(
+    () => ({
       projects: groups.workspaces.length + groups.older.length,
-      sessions: sessionIds.size,
-    };
-  }, [groups.workspaces.length, groups.older.length, groups.attention, groups.pinnedThreads, allTabThreads]);
+      sessions: groups.quick.length,
+    }),
+    [groups.workspaces.length, groups.older.length, groups.quick.length],
+  );
 
   const rows = useMemo(() => {
     const out: SidebarRow[] = [];
@@ -1410,16 +1404,12 @@ export function SidebarContent() {
     if (sidebarTab === "sessions") {
       appendSessionTabRows({
         out,
-        threads: allTabThreads,
+        threads: groups.quick,
         attention: groups.attention,
         pinnedThreads: groups.pinnedThreads,
         activeId,
         expandedMore,
-        projects,
-        app,
         t,
-        isQuickChatFolder,
-        basename,
         pushThread,
       });
     } else {
@@ -1460,7 +1450,6 @@ export function SidebarContent() {
     projects,
     projectCursors,
     threadsCursor,
-    allTabThreads,
     sidebarTab,
   ]);
 

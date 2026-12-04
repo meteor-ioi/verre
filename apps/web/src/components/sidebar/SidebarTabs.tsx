@@ -1,6 +1,6 @@
 import { FolderIcon, MessageSquareIcon } from "lucide-react";
 import { useRef } from "react";
-import type { AppInfo, Project, ThreadSummary } from "~/api/types";
+import type { ThreadSummary } from "~/api/types";
 import type { Translate } from "~/i18n";
 import { cn } from "~/lib/utils";
 import { type SidebarTab, setSidebarTab, usePrefs } from "~/state/prefs";
@@ -86,7 +86,7 @@ export function SidebarTabBar({
   );
 }
 
-/** Builds a flat chronological thread list for the Sessions tab without altering core store logic. */
+/** Appends Quick Chat rows for the Sessions tab without mixing in project threads. */
 export function appendSessionTabRows({
   out,
   threads,
@@ -94,11 +94,7 @@ export function appendSessionTabRows({
   pinnedThreads,
   activeId,
   expandedMore,
-  projects,
-  app,
   t,
-  isQuickChatFolder,
-  basename,
   pushThread,
 }: {
   out: SidebarRow[];
@@ -107,24 +103,18 @@ export function appendSessionTabRows({
   pinnedThreads: ThreadSummary[];
   activeId: string | null;
   expandedMore: Record<string, boolean>;
-  projects: Project[];
-  app: AppInfo | null;
   t: Translate;
-  isQuickChatFolder: (cwd: string | null, projects: Project[], app: AppInfo | null) => boolean;
-  basename: (path: string | null) => string;
   pushThread: (thread: ThreadSummary, section: "active" | "pinned" | "quick" | "project" | "archived" | "sessions", context?: string) => void;
 }) {
   const shown = new Set<string>();
   for (const thread of attention) shown.add(thread.id);
   for (const thread of pinnedThreads) shown.add(thread.id);
 
-  const list = threads
-    .filter((thread) => !shown.has(thread.id))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const list = threads.filter((thread) => !shown.has(thread.id));
 
-  out.push({ kind: "heading", key: "h:sessions", heading: "sessions", count: list.length });
+  out.push({ kind: "heading", key: "h:sessions", heading: "sessions", count: threads.length });
   if (list.length === 0) {
-    if (attention.length === 0 && pinnedThreads.length === 0) {
+    if (threads.length === 0) {
       out.push({ kind: "empty", key: "e:sessions", text: t("sidebar.noThreads") });
     }
     return;
@@ -134,8 +124,7 @@ export function appendSessionTabRows({
   const activeIndex = list.findIndex((thread) => thread.id === activeId);
   const limit = expanded ? list.length : Math.max(SESSIONS_PAGE, activeIndex + 1);
   for (const thread of list.slice(0, limit)) {
-    const context = isQuickChatFolder(thread.cwd, projects, app) ? t("sidebar.quickChats") : basename(thread.cwd) || undefined;
-    pushThread(thread, "sessions", context);
+    pushThread(thread, "sessions");
   }
   const hidden = list.length - Math.min(limit, list.length);
   if (hidden > 0 || expanded) {

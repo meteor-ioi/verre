@@ -87,6 +87,10 @@ import {
   setChatWidth,
   setCodeWrap,
   setComposerShowContext,
+  type ChatTextAlign,
+  setChatLineHeight,
+  setChatParagraphGap,
+  setChatTextAlign,
   setComposerShowLimits,
   setFontMono,
   setFontSans,
@@ -1625,6 +1629,9 @@ function AppearanceSection() {
   const fontMono = usePrefs((s) => s.fontMono);
   const codeWrap = usePrefs((s) => s.codeWrap);
   const chatWidth = usePrefs((s) => s.chatWidth);
+  const chatLineHeight = usePrefs((s) => s.chatLineHeight);
+  const chatParagraphGap = usePrefs((s) => s.chatParagraphGap);
+  const chatTextAlign = usePrefs((s) => s.chatTextAlign);
   const paperGrain = usePrefs((s) => s.paperGrain);
 
   const parseFontSizeDraft = (raw: string): number | null => {
@@ -1733,6 +1740,38 @@ function AppearanceSection() {
               { value: "standard", label: t("settings.chatWidth.standard") },
               { value: "wide", label: t("settings.chatWidth.wide") },
               { value: "full", label: t("settings.chatWidth.full") },
+            ]}
+          />
+        </Row>
+        <Row label={t("settings.lineHeight")}>
+          <div className="flex items-center gap-1.5">
+            <Button size="icon-xs" variant="outline" aria-label={`${t("settings.lineHeight")} -`} disabled={chatLineHeight <= 1.3} onClick={() => setChatLineHeight(chatLineHeight - 0.05)}>
+              −
+            </Button>
+            <span className="w-11 text-center text-xs font-medium tabular-nums text-foreground">{chatLineHeight.toFixed(2)}</span>
+            <Button size="icon-xs" variant="outline" aria-label={`${t("settings.lineHeight")} +`} disabled={chatLineHeight >= 2.0} onClick={() => setChatLineHeight(chatLineHeight + 0.05)}>
+              +
+            </Button>
+          </div>
+        </Row>
+        <Row label={t("settings.paragraphGap")}>
+          <div className="flex items-center gap-1.5">
+            <Button size="icon-xs" variant="outline" aria-label={`${t("settings.paragraphGap")} -`} disabled={chatParagraphGap <= 4} onClick={() => setChatParagraphGap(chatParagraphGap - 1)}>
+              −
+            </Button>
+            <span className="w-12 text-center text-xs font-medium tabular-nums text-foreground">{chatParagraphGap} px</span>
+            <Button size="icon-xs" variant="outline" aria-label={`${t("settings.paragraphGap")} +`} disabled={chatParagraphGap >= 24} onClick={() => setChatParagraphGap(chatParagraphGap + 1)}>
+              +
+            </Button>
+          </div>
+        </Row>
+        <Row label={t("settings.textAlign")}>
+          <Segmented<ChatTextAlign>
+            value={chatTextAlign}
+            onChange={setChatTextAlign}
+            options={[
+              { value: "left", label: t("settings.textAlign.left") },
+              { value: "justify", label: t("settings.textAlign.justify") },
             ]}
           />
         </Row>

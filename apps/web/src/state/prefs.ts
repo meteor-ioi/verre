@@ -70,6 +70,7 @@ export type SidebarTab = (typeof SIDEBAR_TABS)[number];
 export type FontStyle = "sans" | "serif" | "mono";
 export type FontScale = "compact" | "default" | "large" | "xlarge";
 export type ChatWidth = "standard" | "wide" | "full";
+export type ChatTextAlign = "left" | "justify";
 export type BypassMemoryScope = "project" | "global";
 export type UsageDisplay = "remaining" | "used";
 
@@ -139,6 +140,9 @@ export interface PrefsData {
   fontMono?: string;
   codeWrap?: boolean;
   chatWidth?: ChatWidth;
+  chatLineHeight?: number | null;
+  chatParagraphGap?: number | null;
+  chatTextAlign?: ChatTextAlign;
   paperGrain?: boolean;
   /** Completed background threads awaiting inspection, persisted per device. */
   unreadCompleted?: Record<string, boolean>;
@@ -368,6 +372,9 @@ interface UiPrefs {
   fontMono: string;
   codeWrap: boolean;
   chatWidth: ChatWidth;
+  chatLineHeight: number;
+  chatParagraphGap: number;
+  chatTextAlign: ChatTextAlign;
   paperGrain: boolean;
   bypassMemoryScope: BypassMemoryScope;
   composerShowLimits: boolean;
@@ -386,6 +393,19 @@ function paletteOverride(prefs: PrefsData): string | null {
   const id = query.get("palette");
   if (!id) return null;
   return findBuiltInTheme(id) || prefs.customThemes?.some((theme) => theme?.id === id) ? id : null;
+}
+
+export const DEFAULT_CHAT_LINE_HEIGHT = 1.6;
+export const DEFAULT_CHAT_PARAGRAPH_GAP = 10;
+
+export function clampChatLineHeight(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.round(Math.min(2.0, Math.max(1.3, value)) * 100) / 100;
+}
+
+export function clampChatParagraphGap(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.round(Math.min(24, Math.max(4, value)));
 }
 
 function derived(prefs: PrefsData): UiPrefs {
@@ -411,6 +431,9 @@ function derived(prefs: PrefsData): UiPrefs {
     fontMono: typeof prefs.fontMono === "string" ? prefs.fontMono.slice(0, 200) : "",
     codeWrap: prefs.codeWrap !== false,
     chatWidth: pick(prefs.chatWidth, CHAT_WIDTHS, "standard", null),
+    chatLineHeight: clampChatLineHeight(prefs.chatLineHeight) ?? DEFAULT_CHAT_LINE_HEIGHT,
+    chatParagraphGap: clampChatParagraphGap(prefs.chatParagraphGap) ?? DEFAULT_CHAT_PARAGRAPH_GAP,
+    chatTextAlign: prefs.chatTextAlign === "justify" ? "justify" : "left",
     paperGrain: prefs.paperGrain === true,
     bypassMemoryScope: prefs.bypassMemoryScope === "global" ? "global" : "project",
     composerShowLimits: prefs.composerShowLimits !== false,
@@ -427,6 +450,7 @@ export const usePrefs = create<UiPrefs>(() => derived(data));
 
 const FONT_FAMILIES: Record<FontStyle, string> = { sans: "var(--font-sans)", serif: "var(--font-serif)", mono: "var(--font-mono)" };
 const CHAT_MAX_WIDTHS: Record<ChatWidth, string> = { standard: "46rem", wide: "60rem", full: "100%" };
+
 const BOOT_BG_KEY = "verre:boot-bg";
 const BOOT_MODE_KEY = "verre:boot-mode";
 
@@ -477,6 +501,9 @@ export function applyTheme() {
   root.style.setProperty("--chat-font-family", FONT_FAMILIES[state.fontStyle]);
   root.style.setProperty("--chat-font-size", `${state.chatFontSize / 16}rem`);
   root.style.setProperty("--chat-content-max-width", CHAT_MAX_WIDTHS[state.chatWidth]);
+  root.style.setProperty("--chat-line-height", state.chatLineHeight.toFixed(2));
+  root.style.setProperty("--chat-paragraph-gap", `${state.chatParagraphGap}px`);
+  root.style.setProperty("--chat-text-align", state.chatTextAlign);
   root.style.setProperty("--sidebar-width", `${state.sidebarWidth}px`);
   void setDesktopZoom(state.uiZoom);
   if (state.paperGrain) root.dataset.paperGrain = "true";
@@ -603,6 +630,53 @@ export function setKeybinding(id: string, shortcut: string | null) {
 export function resetKeybindings() {
   savePrefs({ keybindings: {} });
   usePrefs.setState({ keybindings: {} });
+}
+
+export function setChatLineHeight(value: number) {
+  const chatLineHeight = clampChatLineHeight(value);
+  if (chatLineHeight === null) return;
+  savePrefs({ chatLineHeight });
+  usePrefs.setState({ chatLineHeight });
+  applyTheme();
+}
+
+export function setChatParagraphGap(value: number) {
+  const chatParagraphGap = clampChatParagraphGap(value);
+  if (chatParagraphGap === null) return;
+  savePrefs({ chatParagraphGap });
+  usePrefs.setState({ chatParagraphGap });
+  applyTheme();
+}
+
+export function setChatTextAlign(chatTextAlign: ChatTextAlign) {
+  savePrefs({ chatTextAlign });
+  usePrefs.setState({ chatTextAlign });
+  applyTheme();
+}
+
+export function resetChatViewPrefs() {
+  const chatFontSize = FONT_SCALE_PX.default;
+  savePrefs({
+    chatWidth: "standard",
+    fontStyle: "sans",
+    fontScale: "default",
+    chatFontSize: null,
+    chatLineHeight: null,
+    chatParagraphGap: null,
+    chatTextAlign: "left",
+    codeWrap: true,
+  });
+  usePrefs.setState({
+    chatWidth: "standard",
+    fontStyle: "sans",
+    fontScale: "default",
+    chatFontSize,
+    chatLineHeight: DEFAULT_CHAT_LINE_HEIGHT,
+    chatParagraphGap: DEFAULT_CHAT_PARAGRAPH_GAP,
+    chatTextAlign: "left",
+    codeWrap: true,
+  });
+  applyTheme();
 }
 
 export function setSidebarWidth(width: number) {
