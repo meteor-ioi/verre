@@ -13,7 +13,6 @@ import {
   FolderInputIcon,
   GitForkIcon,
   GlobeIcon,
-  HistoryIcon,
   InfoIcon,
   ListTodoIcon,
   PencilIcon,
@@ -23,11 +22,12 @@ import {
   SquareTerminalIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  Undo2Icon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
-import { memo, useDeferredValue, useLayoutEffect, useRef, useState } from "react";
-import type { ItemOf, Question, ToolKind } from "~/api/types";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ContentBlock, ItemOf, Question, ToolKind } from "~/api/types";
 import { htmlLangTag, type Translate, useLang, useT } from "~/i18n";
 import { clockTime, formatDuration, formatTokens } from "~/lib/format";
 import { cn, copyText } from "~/lib/utils";
@@ -114,26 +114,159 @@ function CollapsibleUserText({ itemId, text }: { itemId: string; text: string })
   );
 }
 
+function InlineMessageEditor({
+  initialText,
+  files,
+  images,
+  canRewindFiles,
+  onCancel,
+  onSubmit,
+}: {
+  initialText: string;
+  files: Extract<ContentBlock, { type: "file" }>[];
+  images: Extract<ContentBlock, { type: "image" }>[];
+  canRewindFiles: boolean;
+  onCancel: () => void;
+  onSubmit: (content: ContentBlock[], rewindFiles: boolean) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [text, setText] = useState(initialText);
+  const [rewindFiles, setRewindFiles] = useState(canRewindFiles);
+  const [busy, setBusy] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const restorableImages = images.filter((image) => Boolean(image.data));
+  const missingImages = restorableImages.length < images.length;
+  const canSubmit = Boolean(text.trim()) || files.length > 0 || restorableImages.length > 0;
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+  }, [text]);
+
+  const submit = () => {
+    if (busy || !canSubmit) return;
+    const content: ContentBlock[] = [];
+    if (text.trim()) content.push({ type: "text", text });
+    for (const file of files) content.push(file);
+    for (const image of restorableImages) content.push(image);
+    setBusy(true);
+    void onSubmit(content, canRewindFiles && rewindFiles).finally(() => setBusy(false));
+  };
+
+  return (
+    <div className="w-full overflow-hidden rounded-2xl border bg-card text-foreground shadow-xs">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
+        <span>{t("history.editingBanner")}</span>
+        <Button size="xs" variant="ghost" disabled={busy} onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+      <div className="flex flex-col gap-2.5 p-3">
+        <textarea
+          ref={textareaRef}
+          value={text}
+          disabled={busy}
+          rows={2}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              if (!busy) onCancel();
+            } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          className="w-full resize-none bg-transparent text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+        />
+        {files.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {files.map((file, index) => (
+              <span key={index} className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                <FileIcon className="size-3 shrink-0" />
+                <span className="truncate">{file.path}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {missingImages ? <p className="text-xs text-muted-foreground">{t("history.imagesNotRestored")}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          {canRewindFiles ? (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground select-none">
+              <input
+                type="checkbox"
+                className="size-3.5 rounded accent-primary"
+                checked={rewindFiles}
+                disabled={busy}
+                onChange={(e) => setRewindFiles(e.target.checked)}
+              />
+              <span>{t("history.editAlsoRewindFiles")}</span>
+            </label>
+          ) : (
+            <span />
+          )}
+          <Button size="sm" disabled={busy || !canSubmit} onClick={submit}>
+            {busy ? <Spinner className="size-3.5" /> : null}
+            {t("history.editResend")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const UserMessage = memo(function UserMessage({
   item,
   onEdit,
-  onRewindFiles,
+  onRewind,
+  editing,
+  canRewindFiles,
+  onCancelEdit,
+  onSubmitEdit,
 }: {
   item: ItemOf<"user_message">;
   onEdit?: () => void;
-  onRewindFiles?: () => void;
+  onRewind?: () => void;
+  editing?: boolean;
+  canRewindFiles?: boolean;
+  onCancelEdit?: () => void;
+  onSubmitEdit?: (content: ContentBlock[], rewindFiles: boolean) => Promise<boolean>;
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const text = item.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
-  const images = item.content.filter((block) => block.type === "image");
-  const files = item.content.filter((block) => block.type === "file");
+  const images = item.content.filter((block): block is Extract<ContentBlock, { type: "image" }> => block.type === "image");
+  const files = item.content.filter((block): block is Extract<ContentBlock, { type: "file" }> => block.type === "file");
+
+  if (editing && onCancelEdit && onSubmitEdit) {
+    return (
+      <InlineMessageEditor
+        initialText={text}
+        files={files}
+        images={images}
+        canRewindFiles={Boolean(canRewindFiles)}
+        onCancel={onCancelEdit}
+        onSubmit={onSubmitEdit}
+      />
+    );
+  }
+
   return (
     <div className="group flex flex-col items-end gap-1">
       {images.length > 0 ? (
         <div className="flex max-w-[80%] flex-wrap justify-end gap-1.5">
           {images.map((image, index) => {
-            if (image.type !== "image") return null;
             const uri = image.uri && /^(?:https?:|data:image\/)/i.test(image.uri) ? image.uri : undefined;
             const src = image.data ? `data:${image.mimeType};base64,${image.data}` : uri;
             if (!src) return null;
@@ -156,14 +289,12 @@ export const UserMessage = memo(function UserMessage({
           <CollapsibleUserText itemId={item.id} text={text} />
           {files.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {files.map((file, index) =>
-                file.type === "file" ? (
-                  <span key={index} className="inline-flex max-w-full items-center gap-1 rounded-md bg-background/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                    <FileIcon className="size-3 shrink-0" />
-                    <span className="truncate">{file.path}</span>
-                  </span>
-                ) : null,
-              )}
+              {files.map((file, index) => (
+                <span key={index} className="inline-flex max-w-full items-center gap-1 rounded-md bg-background/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                  <FileIcon className="size-3 shrink-0" />
+                  <span className="truncate">{file.path}</span>
+                </span>
+              ))}
             </div>
           ) : null}
         </div>
@@ -184,16 +315,16 @@ export const UserMessage = memo(function UserMessage({
         >
           {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
         </Button>
-        {onRewindFiles ? (
-          <Tip label={t("history.rewindFiles")}>
-            <Button size="icon-xs" variant="ghost-muted" className="size-5" aria-label={t("history.rewindFiles")} onClick={onRewindFiles}>
-              <HistoryIcon className="size-3" />
+        {onRewind ? (
+          <Tip label={t("history.rewindHere")}>
+            <Button size="icon-xs" variant="ghost-muted" className="size-5" aria-label={t("history.rewindHere")} onClick={onRewind}>
+              <Undo2Icon className="size-3" />
             </Button>
           </Tip>
         ) : null}
         {onEdit ? (
-          <Tip label={t("history.rollback")}>
-            <Button size="icon-xs" variant="ghost-muted" className="size-5" aria-label={t("history.rollback")} onClick={onEdit}>
+          <Tip label={t("history.editMessage")}>
+            <Button size="icon-xs" variant="ghost-muted" className="size-5" aria-label={t("history.editMessage")} onClick={onEdit}>
               <PencilIcon className="size-3" />
             </Button>
           </Tip>

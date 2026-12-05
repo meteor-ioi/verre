@@ -1981,6 +1981,35 @@ export const actions = {
     return result;
   },
 
+  async editAndResend(
+    threadId: string,
+    beforeTurnId: string,
+    lastSeenUserMessageId: string,
+    userMessageId: string,
+    content: ContentBlock[],
+    rewindFiles: boolean,
+  ): Promise<boolean> {
+    try {
+      if (rewindFiles) {
+        const rewound = await client().request("threads.rewindFiles", { threadId, userMessageId, dryRun: false });
+        if (rewound.canRewind) {
+          const cwd = threadCwd(threadId);
+          if (cwd) void actions.refreshGitStatus(cwd);
+        }
+      }
+      const result = await client().request("threads.rollback", { threadId, beforeTurnId, lastSeenUserMessageId });
+      applySnapshot(threadId, result);
+      const cwd = result.thread.cwd;
+      if (cwd) void actions.refreshGitStatus(cwd);
+      patchOpen(threadId, (thread) => ({ scrollSignal: thread.scrollSignal + 1 }));
+      await client().request("threads.send", { threadId, content });
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return false;
+    }
+  },
+
   openPreviewDrawer(cwd: string, path: string, line?: number) {
     set({ rightDrawer: { kind: "preview", cwd, path, ...(line ? { line } : {}) } });
   },

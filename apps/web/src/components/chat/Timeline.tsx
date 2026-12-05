@@ -304,7 +304,11 @@ function ItemView({
   onFork,
   forkLabel,
   onEdit,
-  onRewindFiles,
+  onRewind,
+  editing,
+  canRewindFiles,
+  onCancelEdit,
+  onSubmitEdit,
 }: {
   item: Item;
   threadId: string;
@@ -313,11 +317,25 @@ function ItemView({
   onFork?: () => void;
   forkLabel?: string;
   onEdit?: () => void;
-  onRewindFiles?: () => void;
+  onRewind?: () => void;
+  editing?: boolean;
+  canRewindFiles?: boolean;
+  onCancelEdit?: () => void;
+  onSubmitEdit?: (content: ContentBlock[], rewindFiles: boolean) => Promise<boolean>;
 }) {
   switch (item.type) {
     case "user_message":
-      return <UserMessage item={item} onEdit={onEdit} onRewindFiles={onRewindFiles} />;
+      return (
+        <UserMessage
+          item={item}
+          onEdit={onEdit}
+          onRewind={onRewind}
+          editing={editing}
+          canRewindFiles={canRewindFiles}
+          onCancelEdit={onCancelEdit}
+          onSubmitEdit={onSubmitEdit}
+        />
+      );
     case "agent_message":
       return <AgentMessage item={item} />;
     case "reasoning":
@@ -518,7 +536,15 @@ function TimelineRows({ rows, model, items, threadId }: { rows: Segment[]; model
   const canEdit = (historyCaps & 1) !== 0;
   const canRewind = (historyCaps & 2) !== 0;
   const canPreviewRewind = (historyCaps & 4) !== 0;
-  const [historyEdit, setHistoryEdit] = useState<HistoryEditTarget | null>(null);
+  const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  useEffect(() => {
+    setEditingMessageId(null);
+    setRewindTarget(null);
+  }, [threadId]);
+  useEffect(() => {
+    if (!canEdit) setEditingMessageId(null);
+  }, [canEdit]);
   const loaded = useStore((s) => s.open[threadId]?.items) ?? items;
   const hasMore = useStore((s) => !!s.open[threadId]?.hasMore);
   const editable = useMemo(() => (canEdit ? turnOpeners(loaded, hasMore) : new Set<string>()), [canEdit, loaded, hasMore]);
@@ -580,6 +606,9 @@ function TimelineRows({ rows, model, items, threadId }: { rows: Segment[]; model
           const item = current.item;
           const { turnId } = item;
           const isUser = item.type === "user_message";
+          const canRollbackHere = Boolean(isUser && turnId && lastUserMessageId && editable.has(item.id));
+          const canRewindFilesHere = Boolean(isUser && canRewind);
+          const isEditingHere = Boolean(canRollbackHere && editingMessageId === item.id);
           return (
             <div key={item.id} data-item-id={item.id} data-row-id={item.id} className={spacing(segments[index - 1], current)}>
               <ItemView
@@ -589,10 +618,39 @@ function TimelineRows({ rows, model, items, threadId }: { rows: Segment[]; model
                 isLastTurn={isLastTurn}
                 onFork={fork.onFork}
                 forkLabel={fork.forkLabel}
-                onEdit={isUser && turnId && lastUserMessageId && editable.has(item.id)
-                  ? () => setHistoryEdit({ kind: "edit", turnId, lastUserMessageId, content: item.content })
-                  : undefined}
-                onRewindFiles={isUser && canRewind ? () => setHistoryEdit({ kind: "rewind", userMessageId: item.id }) : undefined}
+                onEdit={canRollbackHere ? () => setEditingMessageId(item.id) : undefined}
+                onRewind={
+                  item.type === "user_message" && (canRollbackHere || canRewindFilesHere)
+                    ? () =>
+                        setRewindTarget({
+                          userMessageId: item.id,
+                          turnId: turnId ?? undefined,
+                          lastUserMessageId,
+                          content: item.content,
+                          canRollback: canRollbackHere,
+                          canRewindFiles: canRewindFilesHere,
+                        })
+                    : undefined
+                }
+                editing={isEditingHere}
+                canRewindFiles={canRewindFilesHere}
+                onCancelEdit={isEditingHere ? () => setEditingMessageId(null) : undefined}
+                onSubmitEdit={
+                  isEditingHere && turnId && lastUserMessageId
+                    ? async (nextContent, shouldRewindFiles) => {
+                        const ok = await actions.editAndResend(
+                          threadId,
+                          turnId,
+                          lastUserMessageId,
+                          item.id,
+                          nextContent,
+                          shouldRewindFiles,
+                        );
+                        if (ok) setEditingMessageId(null);
+                        return ok;
+                      }
+                    : undefined
+                }
               />
               {item.type === "agent_message" && answers.fallbacks.has(item.id) ? (
                 <div className="mt-1.5">
@@ -604,22 +662,26 @@ function TimelineRows({ rows, model, items, threadId }: { rows: Segment[]; model
         })}
       </UnobservedCallsContext>
       {showWorkingRow ? <WorkingRow key={`${threadId}:${turnKey}`} threadId={threadId} turnKey={turnKey} seedTs={seedTs} /> : null}
-      {historyEdit?.kind === "edit" ? (
-        <EditDialog threadId={threadId} edit={historyEdit} onClose={() => setHistoryEdit(null)} />
-      ) : historyEdit?.kind === "rewind" ? (
-        <RewindFilesDialog
+      {rewindTarget ? (
+        <RewindDialog
           threadId={threadId}
-          userMessageId={historyEdit.userMessageId}
+          target={rewindTarget}
           canPreview={canPreviewRewind}
-          onClose={() => setHistoryEdit(null)}
+          onClose={() => setRewindTarget(null)}
         />
       ) : null}
     </ThreadCwdContext>
   );
 }
 
-type EditTarget = { kind: "edit"; turnId: string; lastUserMessageId: string; content: ContentBlock[] };
-type HistoryEditTarget = EditTarget | { kind: "rewind"; userMessageId: string };
+type RewindTarget = {
+  userMessageId: string;
+  turnId?: string;
+  lastUserMessageId?: string;
+  content: ContentBlock[];
+  canRollback: boolean;
+  canRewindFiles: boolean;
+};
 
 /** A message that joined a running turn cannot be taken back alone, so only the one that opened the
  * turn can be edited. The oldest loaded turn may open on a page that is not loaded yet. */
@@ -635,106 +697,107 @@ function turnOpeners(items: Item[], hasMore: boolean) {
   return openers;
 }
 
-function EditDialog({ threadId, edit, onClose }: { threadId: string; edit: EditTarget; onClose: () => void }) {
-  const t = useT();
-  const [busy, setBusy] = useState(false);
-  const [background, setBackground] = useState(false);
-  const confirm = () => {
-    setBusy(true);
-    void actions.rollbackThread(threadId, edit.turnId, edit.lastUserMessageId, edit.content, background).then((result) => {
-      setBusy(false);
-      setBackground(!!result.background);
-      if (!result.keepDraft) return;
-      if (!result.restoredImages) toast.info(t("history.imagesNotRestored"));
-      onClose();
-      requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(threadId)}"]`)?.focus());
-    });
-  };
-  return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogPopup className="max-w-md" showClose={!busy}>
-        <div className="flex flex-col gap-4 p-5">
-          <div className="flex flex-col gap-1.5 pe-8">
-            <DialogTitle>{t(background ? "thread.detachBackgroundTitle" : "history.rollbackTitle")}</DialogTitle>
-            {background ? <p role="alert" className="text-sm text-warning-foreground">{t("thread.detachBackgroundBody")}</p> : null}
-            <DialogDescription>{t("history.rollbackBody")}</DialogDescription>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={busy} onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button key={background ? "release" : "edit"} variant={background ? "destructive" : "default"} disabled={busy} onClick={confirm}>
-              {busy ? <Spinner className="size-3.5" /> : null}
-              {t(background ? "history.releaseAndEdit" : "history.rollbackConfirm")}
-            </Button>
-          </div>
-        </div>
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
 type RewindState =
   | { phase: "loading" }
   | { phase: "ready"; result: RewindFilesResult | null }
   | { phase: "error"; message: string }
   | { phase: "skipped"; count: number };
 
-function RewindFilesDialog({
+function RewindDialog({
   threadId,
-  userMessageId,
+  target,
   canPreview,
   onClose,
 }: {
   threadId: string;
-  userMessageId: string;
+  target: RewindTarget;
   canPreview: boolean;
   onClose: () => void;
 }) {
   const t = useT();
-  const [state, setState] = useState<RewindState>(canPreview ? { phase: "loading" } : { phase: "ready", result: null });
+  const shouldPreview = target.canRewindFiles && canPreview;
+  const [state, setState] = useState<RewindState>(shouldPreview ? { phase: "loading" } : { phase: "ready", result: null });
+  const [filesOnly, setFilesOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!canPreview) return;
+    if (!shouldPreview) return;
     let cancelled = false;
     actions
-      .rewindFiles(threadId, userMessageId, true)
+      .rewindFiles(threadId, target.userMessageId, true)
       .then((result) => !cancelled && setState({ phase: "ready", result }))
       .catch((error: unknown) => !cancelled && setState({ phase: "error", message: errorMessage(error) }));
     return () => {
       cancelled = true;
     };
-  }, [threadId, userMessageId, canPreview]);
-
-  const confirm = () => {
-    setBusy(true);
-    actions
-      .rewindFiles(threadId, userMessageId, false)
-      .then((result) => {
-        if (!result.canRewind) setState({ phase: "ready", result });
-        else if (result.skippedLinks > 0) setState({ phase: "skipped", count: result.skippedLinks });
-        else {
-          toast.success(t("history.rewound"));
-          onClose();
-        }
-      })
-      .catch((error: unknown) => setState({ phase: "error", message: errorMessage(error) }))
-      .finally(() => setBusy(false));
-  };
+  }, [threadId, target.userMessageId, shouldPreview]);
 
   const preview = state.phase === "ready" ? state.result : null;
+  const filesAvailable = target.canRewindFiles && (!shouldPreview || Boolean(preview?.canRewind));
+  const showFilesOnlyToggle = target.canRollback && filesAvailable;
+  const willRewindFiles = filesAvailable;
+  const willRollback = target.canRollback && !(showFilesOnlyToggle && filesOnly);
   const failure =
-    state.phase === "error" ? state.message : preview && !preview.canRewind ? (preview.error ?? t("history.rewindUnavailable")) : null;
-  const ready = state.phase === "ready" && !failure;
+    state.phase === "error"
+      ? state.message
+      : !target.canRollback && preview && !preview.canRewind
+        ? (preview.error ?? t("history.rewindUnavailable"))
+        : null;
+  const ready = state.phase === "ready" && !failure && (willRewindFiles || willRollback);
+
+  const description = willRewindFiles && willRollback
+    ? t("history.rewindBothBody")
+    : willRewindFiles
+      ? t("history.rewindBody")
+      : t("history.rollbackBody");
+
+  const confirm = async () => {
+    if (busy || !ready) return;
+    setBusy(true);
+    try {
+      let skippedLinks = 0;
+      if (willRewindFiles) {
+        const result = await actions.rewindFiles(threadId, target.userMessageId, false);
+        if (!result.canRewind) {
+          setState({ phase: "ready", result });
+          return;
+        }
+        skippedLinks = result.skippedLinks;
+      }
+      if (willRollback && target.turnId && target.lastUserMessageId) {
+        const { keepDraft, restoredImages } = await actions.rollbackThread(
+          threadId,
+          target.turnId,
+          target.lastUserMessageId,
+          target.content,
+        );
+        if (!keepDraft) return;
+        if (!restoredImages) toast.info(t("history.imagesNotRestored"));
+        if (skippedLinks > 0) toast.info(t("history.rewoundSkipped", { n: skippedLinks }));
+        onClose();
+        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(threadId)}"]`)?.focus());
+        return;
+      }
+      if (skippedLinks > 0) {
+        setState({ phase: "skipped", count: skippedLinks });
+        return;
+      }
+      toast.success(t("history.rewound"));
+      onClose();
+    } catch (error: unknown) {
+      setState({ phase: "error", message: errorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogPopup className="max-w-md" showClose={!busy}>
         <div className="flex min-h-0 flex-col gap-4 p-5">
           <div className="flex flex-col gap-1.5 pe-8">
-            <DialogTitle>{t(state.phase === "skipped" ? "history.rewound" : "history.rewindTitle")}</DialogTitle>
-            {ready ? <DialogDescription>{t("history.rewindBody")}</DialogDescription> : null}
+            <DialogTitle>{state.phase === "skipped" ? t("history.rewound") : target.canRollback ? t("history.rewindHereTitle") : t("history.rewindTitle")}</DialogTitle>
+            {ready ? <DialogDescription>{description}</DialogDescription> : null}
           </div>
           {state.phase === "skipped" ? (
             <p className="rounded-lg border border-warning/32 bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
@@ -748,7 +811,23 @@ function RewindFilesDialog({
           ) : failure ? (
             <p className="rounded-lg border border-destructive/24 bg-destructive/4 px-3 py-2 text-sm text-destructive-foreground">{failure}</p>
           ) : preview ? (
-            <RewindPreview result={preview} />
+            preview.canRewind ? (
+              <RewindPreview result={preview} />
+            ) : (
+              <p className="text-xs text-muted-foreground">{preview.error ?? t("history.rewindUnavailable")}</p>
+            )
+          ) : null}
+          {ready && showFilesOnlyToggle ? (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+              <input
+                type="checkbox"
+                className="size-3.5 rounded accent-primary"
+                checked={filesOnly}
+                disabled={busy}
+                onChange={(e) => setFilesOnly(e.target.checked)}
+              />
+              <span>{t("history.rewindFilesOnly")}</span>
+            </label>
           ) : null}
           <div className="flex justify-end gap-2">
             {ready ? (
@@ -756,9 +835,9 @@ function RewindFilesDialog({
                 <Button variant="ghost" disabled={busy} onClick={onClose}>
                   {t("common.cancel")}
                 </Button>
-                <Button disabled={busy} onClick={confirm}>
+                <Button disabled={busy} onClick={() => void confirm()}>
                   {busy ? <Spinner className="size-3.5" /> : null}
-                  {t("history.rewindConfirm")}
+                  {willRollback ? t("history.rewindHereConfirm") : t("history.rewindConfirm")}
                 </Button>
               </>
             ) : (
