@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FolderGit2Icon, FolderXIcon, KeyRoundIcon, RefreshCwIcon, SettingsIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, FolderGit2Icon, FolderIcon, FolderXIcon, KeyRoundIcon, RefreshCwIcon, SettingsIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { client } from "~/api/client";
 import type { AgentInfo, ConfigOption, SlashCommand, WorktreeInfo, WorktreesResult } from "~/api/types";
@@ -9,7 +9,6 @@ import { getPrefs, rememberAgentOption, resolveSavedAgentOptions, savePrefs, use
 import { actions, newDraftKey, useStore } from "~/state/store";
 import { errorMessage, toast } from "~/state/toast";
 import { AgentIcon } from "../AgentIcon";
-import { ProjectMonogram } from "../ProjectMonogram";
 import { SignInMethods } from "../SignIn";
 import { FolderBrowser } from "../FolderBrowser";
 import { MobileSidebarButton, useSidebarCollapsed } from "../Shell";
@@ -362,7 +361,7 @@ export function NewThread({ projectPath, agentId: routeAgent }: { projectPath: s
                 {selectedProject && !selectedProject.exists ? (
                   <FolderXIcon className="size-7 shrink-0 text-muted-foreground/70 max-sm:size-6" />
                 ) : (
-                  <ProjectMonogram name={selectedName} className="size-7 shrink-0 max-sm:size-6" />
+                  <FolderIcon className="size-7 shrink-0 text-muted-foreground max-sm:size-6" />
                 )}
                 <span className="min-w-0 truncate">{selectedName}</span>
               </h1>

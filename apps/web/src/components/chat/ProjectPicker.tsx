@@ -1,12 +1,11 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { CheckIcon, ChevronDownIcon, FolderPlusIcon, FolderXIcon, MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, FolderIcon, FolderPlusIcon, FolderXIcon, MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Project } from "~/api/types";
 import { useT } from "~/i18n";
 import { basename, samePath, tildePath } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { useCanManageHost } from "~/state/store";
-import { ProjectMonogram } from "../ProjectMonogram";
 import { composerControlClass } from "./OptionPicker";
 
 const DAY = 86_400_000;
@@ -151,7 +150,7 @@ export function ProjectPicker({
           current && !current.exists ? (
             <FolderXIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
           ) : (
-            <ProjectMonogram name={currentName} className="size-3.5 shrink-0" />
+            <FolderIcon />
           )
         ) : (
           <MessageSquareIcon />
@@ -204,7 +203,7 @@ export function ProjectPicker({
                           </>
                         ) : (
                           <>
-                            <ProjectMonogram name={option.project.name} className="size-4 shrink-0" />
+                            <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
                             <span className="flex min-w-0 flex-1 flex-col">
                               <span className="truncate font-medium text-foreground">{option.project.name}</span>
                               <span className="truncate font-mono text-[11px] text-muted-foreground">{tildePath(option.project.path, home)}</span>

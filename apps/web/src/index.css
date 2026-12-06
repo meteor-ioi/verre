@@ -401,6 +401,15 @@ kbd,
   background: transparent;
 }
 
+@media (any-hover: hover) {
+  [data-app-sidebar]:not(:hover) [data-sidebar-scroll]::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+  [data-app-sidebar]:not(:hover) [data-sidebar-scroll] {
+    scrollbar-color: transparent transparent;
+  }
+}
+
 /* Paper texture: a faint static grain over the whole window, never intercepting input. */
 
 html[data-paper-grain="true"]::after {

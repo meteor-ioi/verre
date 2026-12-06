@@ -797,6 +797,7 @@ function VirtualRows({
   return (
     <div
       ref={scrollerRef}
+      data-sidebar-scroll
       onScroll={(event) => setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })}
       className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [scrollbar-gutter:stable]"
     >
