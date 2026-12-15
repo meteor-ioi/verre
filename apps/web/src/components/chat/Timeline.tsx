@@ -770,6 +770,7 @@ function RewindDialog({
           target.turnId,
           target.lastUserMessageId,
           target.content,
+          false,
         );
         if (!keepDraft) return;
         if (!restoredImages) toast.info(t("history.imagesNotRestored"));
