@@ -2,11 +2,11 @@ import {
   AlignJustifyIcon,
   AlignLeftIcon,
   Columns2Icon,
+  EyeIcon,
   Maximize2Icon,
   MinusIcon,
   MoveHorizontalIcon,
   PlusIcon,
-  SlidersHorizontalIcon,
 } from "lucide-react";
 import { useT } from "~/i18n";
 import {
@@ -114,7 +114,7 @@ export function ChatViewPopover() {
     <Popover>
       <Tip label={t("chatView.title")}>
         <PopoverTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("chatView.title")} />}>
-          <SlidersHorizontalIcon />
+          <EyeIcon />
         </PopoverTrigger>
       </Tip>
       <PopoverPopup side="bottom" align="end" sideOffset={6} className="w-72 p-3">
